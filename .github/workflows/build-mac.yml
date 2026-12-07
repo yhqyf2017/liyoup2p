@@ -1,14 +1,12 @@
-# macOS 客户端构建：产出通用二进制（Intel + Apple Silicon）的 LiLink.app 并打包 zip。
-# 触发：手动 dispatch（可填版本号）或推送 mac-v* 标签。
-# 产物：build/bin/LiLink-mac-<版本>.zip（zip 内为 LiLink.app，含 ad-hoc 签名，
-#       免开发者账号；用户首次打开需在「系统设置-隐私与安全性」放行一次）。
+# macOS 客户端构建：Rust + Slint Universal 应用（Intel + Apple Silicon）。
+# 推送 ci 分支或手动触发；产物可直接上传 Mac 更新通道。
 name: build-mac
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号（如 1.1.6），留空用默认'
+        description: '版本号（如 1.1.16），留空读取 Cargo.toml'
         required: false
         default: ''
   push:
@@ -19,9 +17,7 @@ on:
 jobs:
   build:
     runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: gui-wails
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -33,51 +29,61 @@ jobs:
           elif [[ "$GITHUB_REF_NAME" == mac-v* ]]; then
             V="${GITHUB_REF_NAME#mac-v}"
           else
-            V=$(sed -n 's/.*"productVersion": *"\([^"]*\)".*/\1/p' wails.json)
+            V=$(sed -n 's/^version = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"/\1/p' gui-slint/Cargo.toml | head -n1)
+          fi
+          if [[ ! "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "版本号不正确：$V" >&2
+            exit 1
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "版本：$V"
 
+      - name: 安装 Rust 与 Go
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+
       - uses: actions/setup-go@v5
         with:
-          # Go 1.22 的 darwin 链接器产物缺 LC_UUID，新版 macOS 内核拒绝加载（dyld Abort trap 6）
+          # 与旧版 Mac CI 保持一致，避免旧 Go 链接器产物在新系统上无法加载。
           go-version: '1.23'
 
-      - name: 安装 Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.9.1
+      - name: 缓存 Rust 依赖
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui-slint
 
-      - name: 构建 darwin universal
-        run: |
-          wails build -platform darwin/universal \
-            -ldflags "-s -w -X main.isRelease=true -X main.appVersion=${{ steps.ver.outputs.version }}"
+      - name: 测试核心逻辑
+        working-directory: gui-slint
+        run: cargo test
 
-      - name: 构建连接内核（agent darwin universal）并装入 .app
+      - name: 构建 Universal 应用
         run: |
-          cd ../agent-go
-          for arch in amd64 arm64; do
-            GOOS=darwin GOARCH=$arch go build -trimpath -ldflags "-s -w" \
-              -o "../gui-wails/build/bin/agent-$arch" ./cmd/agent
-          done
-          lipo -create -output liyou-agent ../gui-wails/build/bin/agent-amd64 ../gui-wails/build/bin/agent-arm64
-          APP=../gui-wails/build/bin/LiYouP2P.app
-          cp liyou-agent "$APP/Contents/MacOS/liyou-agent"
-          chmod +x "$APP/Contents/MacOS/liyou-agent"
-          rm ../gui-wails/build/bin/agent-amd64 ../gui-wails/build/bin/agent-arm64 liyou-agent
-          # 加入新二进制后重签 ad-hoc 签名（免开发者账号）
-          codesign --force --deep -s - "$APP"
-          lipo -info "$APP/Contents/MacOS/liyou-agent"
-          ls -lh "$APP/Contents/MacOS/"
+          chmod +x scripts/build-mac-slint.sh
+          scripts/build-mac-slint.sh "${{ steps.ver.outputs.version }}"
 
-      - name: 打包 zip
+      - name: 校验更新包结构
         run: |
-          cd build/bin
-          mv LiYouP2P.app LiLink.app
-          zip -qry "LiLink-mac-${{ steps.ver.outputs.version }}.zip" LiLink.app
-          ls -lh "LiLink-mac-${{ steps.ver.outputs.version }}.zip"
+          VERSION="${{ steps.ver.outputs.version }}"
+          PACKAGE="gui-slint/dist/LiLink-mac-$VERSION.zip"
+          rm -rf /tmp/lilink-verify && mkdir -p /tmp/lilink-verify
+          unzip -q "$PACKAGE" -d /tmp/lilink-verify
+          APP="/tmp/lilink-verify/LiLink.app"
+          test -x "$APP/Contents/MacOS/LiYouP2P"
+          test -x "$APP/Contents/MacOS/liyou-agent"
+          test -f "$APP/Contents/Resources/AppIcon.icns"
+          plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist" | grep -x "$VERSION"
+          codesign --verify --deep --strict "$APP"
+          lipo -verify_arch x86_64 arm64 "$APP/Contents/MacOS/LiYouP2P"
+          lipo -verify_arch x86_64 arm64 "$APP/Contents/MacOS/liyou-agent"
+          shasum -a 256 "$PACKAGE"
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
           name: LiLink-mac-${{ steps.ver.outputs.version }}
-          path: gui-wails/build/bin/LiLink-mac-*.zip
+          path: |
+            gui-slint/dist/LiLink-mac-${{ steps.ver.outputs.version }}.zip
+            gui-slint/dist/LiLink-${{ steps.ver.outputs.version }}-macOS-universal.zip
           if-no-files-found: error
+          retention-days: 30

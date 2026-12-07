@@ -1,0 +1,33 @@
+{
+  "RT_GROUP_ICON": {
+    "#1": {
+      "0000": "app.ico"
+    }
+  },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": "app.manifest"
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": {
+          "file_version": "1.1.16.0",
+          "product_version": "1.1.16.0"
+        },
+        "info": {
+          "0804": {
+            "CompanyName": "LiYou",
+            "FileDescription": "励联 LiLink 安全连接客户端",
+            "FileVersion": "1.1.16",
+            "InternalName": "LiYouP2P",
+            "OriginalFilename": "LiYouP2P.exe",
+            "ProductName": "LiLink",
+            "ProductVersion": "1.1.16"
+          }
+        }
+      }
+    }
+  }
+}
