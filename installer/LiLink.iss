@@ -1,7 +1,7 @@
 ; 励联 LiLink 桌面安装包（Inno Setup 6）
 ; 一个安装包覆盖客户端/服务端双角色：GUI 首次启动自选角色，故不做两份。
 #define MyAppName "励联LiLink"
-#define MyAppVersion "1.1.5"
+#define MyAppVersion "1.1.16"
 #define MyAppPublisher "济源市励友软件有限公司"
 
 [Setup]
@@ -11,7 +11,7 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\LiLink
 DefaultGroupName={#MyAppName}
-SetupIconFile=..\gui-wails\build\windows\icon.ico
+SetupIconFile=..\gui-slint\app.ico
 WizardImageFile=assets\LiLink-WizardImage.bmp
 WizardSmallImageFile=assets\LiLink-WizardSmall.bmp
 UninstallDisplayIcon={app}\icon.ico
@@ -22,6 +22,9 @@ SolidCompression=yes
 WizardStyle=modern
 DisableWelcomePage=no
 PrivilegesRequired=admin
+; 新版界面仅提供 64 位 Windows 10/11；Win7 请使用专用 Win7 安装包。
+MinVersion=10.0
+ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
@@ -36,9 +39,9 @@ chs.AdditionalTasks=附加任务：
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalTasks}"
 
 [Files]
-Source: "..\LiYouP2P.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\liyou-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\gui-wails\build\windows\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\gui-slint\dist\package\LiYouP2P.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\gui-slint\dist\package\liyou-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\gui-slint\app.ico"; DestDir: "{app}"; DestName: "icon.ico"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\LiYouP2P.exe"; IconFilename: "{app}\icon.ico"; WorkingDir: "{app}"

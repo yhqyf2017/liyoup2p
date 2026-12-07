@@ -1,0 +1,1420 @@
+import { ScrollView } from "std-widgets.slint";
+
+export struct MapItem {
+    host: string,
+    remote: int,
+    local: string,
+    applied: bool,
+}
+
+global Theme {
+    in property <bool> light: false;
+    out property <brush> window: light ? #f4f7fb : #0b1422;
+    out property <brush> sidebar: light ? #eaf0f7 : #09121f;
+    out property <brush> brand: light ? #e5edf7 : #0d1a2c;
+    out property <brush> surface: light ? #ffffff : #111e30;
+    out property <brush> surface-raised: light ? #f7f9fc : #152438;
+    out property <brush> input: light ? #f8fafc : #0d1828;
+    out property <brush> table-row: light ? #f8fafc : #142237;
+    out property <brush> border: light ? #dce4ee : #24344a;
+    out property <brush> border-strong: light ? #c6d2e0 : #31465f;
+    out property <brush> text: light ? #17263a : #e7eef7;
+    out property <brush> text-secondary: light ? #465c75 : #93a6bf;
+    out property <brush> text-muted: light ? #687d95 : #7186a1;
+    out property <brush> primary: #2f6fed;
+    out property <brush> primary-hover: #4380f2;
+    out property <brush> success: light ? #16855f : #55d6a6;
+    out property <brush> warning: light ? #9a681b : #e8bd68;
+    out property <brush> danger: light ? #c43d51 : #df7f8f;
+    out property <brush> title: light ? #142438 : #eef4fb;
+    out property <brush> nav-text: light ? #526880 : #8fa3bd;
+    out property <brush> nav-selected: light ? #dce8f8 : #182942;
+    out property <brush> hover: light ? #eaf0f7 : #1d2d44;
+    out property <brush> button: light ? #edf2f8 : #17263a;
+    out property <brush> button-subtle: light ? #f1f5f9 : #132136;
+    out property <brush> role-selected: light ? #eaf2ff : #12284a;
+    out property <brush> error-bg: light ? #fff1f3 : #2c1a24;
+    out property <brush> error-border: light ? #f0c7cf : #5c303d;
+    out property <brush> error-text: light ? #b4233b : #fda4af;
+    out property <brush> success-bg: light ? #e7f6ef : #12352b;
+    out property <brush> warning-bg: light ? #fbf2df : #332a1b;
+    out property <brush> neutral-bg: light ? #eaf0f6 : #17283e;
+    out property <brush> log-bg: light ? #f7f9fc : #0b1625;
+    out property <brush> log-text: light ? #40566f : #a9bdd6;
+}
+
+export component AppTray inherits SystemTrayIcon {
+    in property <bool> running: false;
+    in property <bool> connected: false;
+    callback show-window();
+    callback toggle-agent();
+    callback check-update();
+    callback quit-app();
+
+    icon: @image-url("assets/logo-mark.png");
+    tooltip: root.connected ? "励联 LiLink · 连接已就绪" : root.running ? "励联 LiLink · 正在建立连接" : "励联 LiLink · 当前未连接";
+    title: "励联 LiLink";
+    visible: true;
+    clicked => { root.show-window(); }
+
+    Menu {
+        MenuItem {
+            title: "显示主窗口";
+            activated => { root.show-window(); }
+        }
+        MenuItem {
+            title: root.running ? "断开连接" : "启动连接";
+            activated => { root.toggle-agent(); }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: "检查更新";
+            activated => { root.check-update(); }
+        }
+        MenuItem {
+            title: "退出励联";
+            activated => { root.quit-app(); }
+        }
+    }
+}
+
+global Metrics {
+    out property <length> remote-column: 86px;
+    out property <length> local-column: 124px;
+    out property <length> status-column: 96px;
+    out property <length> action-column: 196px;
+}
+
+component AppInput inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder: "";
+    in property <bool> password: false;
+    in property <bool> input-enabled: true;
+    callback accepted();
+
+    height: 38px;
+    preferred-height: 38px;
+    vertical-stretch: 0;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.primary : Theme.border;
+    background: root.input-enabled ? Theme.input : Theme.neutral-bg;
+    clip: true;
+    forward-focus: input;
+
+    input := TextInput {
+        x: 12px;
+        y: 0;
+        width: parent.width - 24px;
+        height: 100%;
+        color: Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+        single-line: true;
+        input-type: root.password ? InputType.password : InputType.text;
+        enabled: root.input-enabled;
+        selection-background-color: #2856a8;
+        accepted => { root.accepted(); }
+    }
+
+    placeholder := Text {
+        x: 12px;
+        y: 0;
+        width: parent.width - 24px;
+        height: 100%;
+        text: root.placeholder;
+        color: Theme.text-muted;
+        font-size: 14px;
+        vertical-alignment: center;
+        visible: root.text == "" && input.preedit-text == "";
+    }
+}
+
+component AppButton inherits Rectangle {
+    in property <string> text: "按钮";
+    in property <bool> primary: true;
+    in property <bool> danger: false;
+    in property <bool> subtle: false;
+    in property <bool> ghost-danger: false;
+    in property <bool> button-enabled: true;
+    in property <bool> compact: false;
+    in property <bool> small: false;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.button-enabled;
+    accessible-action-default => {
+        if root.button-enabled {
+            root.clicked();
+        }
+    }
+
+    min-width: root.small ? 52px : root.compact ? 64px : 92px;
+    preferred-width: label.preferred-width + (root.small ? 18px : root.compact ? 22px : 32px);
+    height: root.small ? 28px : root.compact ? 30px : 38px;
+    preferred-height: root.small ? 28px : root.compact ? 30px : 38px;
+    vertical-stretch: 0;
+    border-radius: 6px;
+    border-width: root.primary || (root.danger && !root.ghost-danger) ? 0px : 1px;
+    border-color: root.ghost-danger ? (Theme.light ? #e2b7c0 : #4b303b) : Theme.border-strong;
+    background: !root.button-enabled ? (Theme.light ? #eef2f6 : #182437) :
+        root.ghost-danger ? (touch.has-hover ? Theme.error-bg : transparent) :
+        root.danger ? (touch.pressed ? #8e2938 : touch.has-hover ? #b33a4a : #9d3040) :
+        root.primary ? (touch.pressed ? #245bc4 : touch.has-hover ? Theme.primary-hover : Theme.primary) :
+        root.subtle ? (touch.has-hover ? Theme.hover : Theme.button-subtle) :
+        (touch.has-hover ? Theme.hover : Theme.button);
+
+    touch := TouchArea {
+        enabled: root.button-enabled;
+        mouse-cursor: root.button-enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    label := Text {
+        text: root.text;
+        color: !root.button-enabled ? Theme.text-muted :
+            root.ghost-danger ? Theme.danger :
+            root.primary || root.danger ? #ffffff : Theme.text-secondary;
+        font-size: root.compact || root.small ? 12px : 13px;
+        font-weight: root.primary ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: 100%;
+        height: 100%;
+    }
+}
+
+component NavItem inherits Rectangle {
+    in property <string> text: "";
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 40px;
+    preferred-height: 40px;
+    vertical-stretch: 0;
+    border-radius: 6px;
+    background: root.selected ? Theme.nav-selected : nav-touch.has-hover ? Theme.hover : transparent;
+
+    Text {
+        x: 14px;
+        width: parent.width - 28px;
+        height: 100%;
+        text: root.text;
+        color: root.selected ? Theme.title : Theme.nav-text;
+        font-size: 14px;
+        font-weight: root.selected ? 600 : 400;
+        vertical-alignment: center;
+    }
+
+    nav-touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component RoleOption inherits Rectangle {
+    in property <string> title: "";
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 58px;
+    preferred-height: 58px;
+    vertical-stretch: 0;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.selected ? #3d78dc : Theme.border;
+    background: root.selected ? Theme.role-selected : Theme.input;
+
+    radio := Rectangle {
+        x: 15px;
+        y: 15px;
+        width: 18px;
+        height: 18px;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: root.selected ? #5b91ff : #536a86;
+        background: Theme.input;
+        if root.selected: Rectangle {
+            x: 4px;
+            y: 4px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: #5b91ff;
+        }
+    }
+
+    Text {
+        x: 45px;
+        y: 9px;
+        width: parent.width - 58px;
+        height: 22px;
+        text: root.title;
+        color: root.selected ? Theme.text : Theme.text-secondary;
+        font-size: 14px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+    Text {
+        x: 45px;
+        y: 31px;
+        width: parent.width - 58px;
+        height: 17px;
+        text: root.title == "客户端" ? "访问其他设备上的服务" : "允许其他设备访问本机服务";
+        color: root.selected ? Theme.text-secondary : Theme.text-muted;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+
+    role-touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component StatusPill inherits Rectangle {
+    in property <bool> running: false;
+    in property <bool> connected: false;
+
+    height: 34px;
+    preferred-height: 34px;
+    width: 104px;
+    horizontal-stretch: 0;
+
+    Rectangle {
+        x: 2px;
+        y: (parent.height - 7px) / 2;
+        width: 7px;
+        height: 7px;
+        border-radius: 4px;
+        background: root.connected ? Theme.success : root.running ? Theme.warning : #6f84a0;
+    }
+    Text {
+        x: 17px;
+        y: 0;
+        width: parent.width - 17px;
+        height: 100%;
+        text: root.connected ? "连接已就绪" : root.running ? "正在建立连接" : "当前未连接";
+        color: root.connected ? Theme.success : root.running ? Theme.warning : Theme.text-secondary;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+}
+
+component StatusTag inherits Rectangle {
+    in property <string> text: "";
+    in property <bool> active: false;
+    in property <bool> warning: false;
+
+    width: 68px;
+    height: 24px;
+    border-radius: 5px;
+    background: root.active ? Theme.success-bg : root.warning ? Theme.warning-bg : Theme.neutral-bg;
+
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        color: root.active ? Theme.success : root.warning ? Theme.warning : Theme.text-secondary;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component Toggle inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <string> accessible-name: "";
+    callback toggled(bool);
+
+    accessible-role: checkbox;
+    accessible-label: root.accessible-name;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        root.checked = !root.checked;
+        root.toggled(root.checked);
+    }
+
+    width: 36px;
+    height: 20px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 10px;
+    background: root.checked ? Theme.primary : Theme.border-strong;
+
+    Rectangle {
+        x: root.checked ? 17px : 3px;
+        y: 3px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: #ffffff;
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+component StatItem inherits Rectangle {
+    in property <string> label: "";
+    in property <string> value: "";
+
+    VerticalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        padding-top: 13px;
+        padding-bottom: 13px;
+        spacing: 5px;
+        Text { text: root.label; color: Theme.text-muted; font-size: 14px; }
+        Text { text: root.value; color: Theme.text; font-size: 19px; font-weight: 600; }
+    }
+}
+
+component SectionCard inherits Rectangle {
+    in property <string> title: "";
+    in property <string> description: "";
+
+    background: Theme.surface;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+        alignment: start;
+        if root.title != "": VerticalLayout {
+            spacing: 5px;
+            Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 600; }
+            if root.description != "": Text { text: root.description; color: Theme.text-muted; font-size: 14px; }
+        }
+        @children
+    }
+}
+
+component FieldLabel inherits Text {
+    height: 18px;
+    color: Theme.text-secondary;
+    font-size: 14px;
+    vertical-alignment: center;
+}
+
+export component AppWindow inherits Window {
+    title: "励联 LiLink";
+    preferred-width: 1180px;
+    preferred-height: 720px;
+    min-width: 900px;
+    min-height: 560px;
+    background: Theme.window;
+    default-font-family: root.ui-font-family;
+    default-font-size: 14px;
+
+    in-out property <string> page: "login";
+    in-out property <string> section: "overview";
+    in-out property <string> platform: "";
+    in-out property <string> tenant: "";
+    in-out property <string> username: "";
+    in-out property <string> password: "";
+    in-out property <string> dev-name: "";
+    in-out property <string> role: "client";
+    in-out property <string> device-name: "";
+    in-out property <string> device-uid: "";
+    in-out property <string> user-name: "";
+    in-out property <string> tenant-name: "";
+    in-out property <string> message: "";
+    in-out property <bool> message-error: true;
+    in-out property <string> login-status: "";
+    in-out property <bool> busy: false;
+    in-out property <bool> release: false;
+    in-out property <bool> running: false;
+    in-out property <bool> connected: false;
+    in-out property <bool> autostart: true;
+    in-out property <bool> light-theme: false;
+    in-out property <bool> updating: false;
+    in-out property <bool> update-silent: false;
+    in-out property <int> update-progress: -1;
+    in-out property <bool> working: false;
+    in-out property <string> app-version: "1.1.16";
+
+    in-out property <string> log-font-family: "Consolas";
+    in-out property <string> ui-font-family: "Microsoft YaHei UI";
+    in-out property <string> update-version: "";
+    in-out property <string> update-notes: "";
+    in-out property <bool> show-update-dialog: false;
+    in-out property <[MapItem]> mappings: [];
+    in-out property <[string]> hosts: ["127.0.0.1"];
+    in-out property <[string]> declared-ports: [];
+    in-out property <string> log-text: "";
+    in-out property <string> new-map-host: "";
+    in-out property <string> new-map-remote: "8080";
+    in-out property <string> new-map-local: "18081";
+    in property <int> editing-map-index: -1;
+    in-out property <int> log-revision: 0;
+    // 日志区域把自身的滚动位置回传，根组件统一处理新日志跟随。
+    in-out property <length> log-scroll-y: 0px;
+    in-out property <length> log-scroll-height: 0px;
+    in-out property <length> log-view-height: 0px;
+    in-out property <string> new-host: "";
+
+    callback login();
+    callback logout();
+    callback toggle-agent();
+    callback add-mapping(string, string, string);
+    callback save-mapping(int, string, string, string);
+    callback edit-mapping(int);
+    callback cancel-edit-mapping();
+    callback remove-mapping(int);
+    callback open-page();
+    callback open-mapping(int);
+    callback add-host(string);
+    callback remove-host(int);
+    callback set-autostart(bool);
+    callback set-theme(bool);
+    callback check-update();
+    callback silent-check-update();
+    callback apply-update();
+    callback dismiss-update();
+    callback connection-changed();
+    callback clear-logs();
+    callback hide-to-tray();
+    callback quit-app();
+
+    changed light-theme => { Theme.light = root.light-theme; }
+    changed log-revision => {
+        if root.log-scroll-height - root.log-scroll-y - root.log-view-height < 80px {
+            root.log-scroll-y = max(0px, root.log-scroll-height - root.log-view-height);
+        }
+    }
+    changed running => { root.connection-changed(); }
+    changed connected => { root.connection-changed(); }
+
+    // ---------------- 登录：整屏分栏，无外层卡片 ----------------
+    if root.page == "login": Rectangle {
+        background: Theme.window;
+        HorizontalLayout {
+            spacing: 0;
+
+            if root.width >= 1040px: Rectangle {
+                width: root.width < 1200px ? 360px : 430px;
+                background: Theme.brand;
+
+                VerticalLayout {
+                    padding-left: 44px;
+                    padding-right: 44px;
+                    padding-top: 38px;
+                    padding-bottom: 34px;
+
+                    HorizontalLayout {
+                        spacing: 11px;
+                        alignment: start;
+                        Image {
+                            source: @image-url("assets/logo-mark.png");
+                            width: 28px;
+                            height: 28px;
+                            image-fit: contain;
+                        }
+                        Text {
+                            text: "励联 LiLink";
+                            color: Theme.title;
+                            font-size: 19px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+                    Text {
+                        text: "安全互联\n高效协作";
+                        color: Theme.title;
+                        font-size: 28px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { height: 16px; }
+                    Text {
+                        text: "为企业提供稳定、可控的远程访问连接";
+                        color: Theme.text-secondary;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { height: 28px; }
+                    Text { text: "加密连接  ·  权限可控  ·  运行透明"; color: Theme.text-muted; font-size: 14px; }
+                    Rectangle { vertical-stretch: 1; }
+                    Text { text: "励联 · 企业安全连接"; color: Theme.text-muted; font-size: 12px; }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.window;
+
+                login-scroll := ScrollView {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+
+                    VerticalLayout {
+                        width: login-scroll.visible-width;
+                        height: max(login-scroll.visible-height, login-form.preferred-height + 48px);
+                        padding-top: 24px;
+                        padding-bottom: 18px;
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 0;
+
+                        Rectangle { vertical-stretch: 1; }
+                        HorizontalLayout {
+                            spacing: 0;
+                            vertical-stretch: 0;
+                            Rectangle { horizontal-stretch: 1; }
+                            login-form := VerticalLayout {
+                                width: 424px;
+                                spacing: 16px;
+                                alignment: start;
+
+                                VerticalLayout {
+                                    spacing: 7px;
+                                    Text { text: "登录励联"; color: Theme.text; font-size: 24px; font-weight: 600; }
+                                    Text { text: "使用平台分配的账号登录工作台"; color: Theme.text-muted; font-size: 14px; }
+                                }
+
+                                VerticalLayout {
+                                    spacing: 8px;
+                                    FieldLabel { text: "登录身份"; }
+                                    HorizontalLayout {
+                                        spacing: 12px;
+                                        RoleOption {
+                                            horizontal-stretch: 1;
+                                            title: "客户端";
+                                            selected: root.role == "client";
+                                            clicked => { root.role = "client"; }
+                                        }
+                                        RoleOption {
+                                            horizontal-stretch: 1;
+                                            title: "服务端";
+                                            selected: root.role == "server";
+                                            clicked => { root.role = "server"; }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 7px;
+                                        FieldLabel { text: "租户编码"; }
+                                        AppInput { text <=> root.tenant; placeholder: "请输入租户编码"; }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 7px;
+                                        FieldLabel { text: "设备名称"; }
+                                        AppInput { text <=> root.dev-name; placeholder: "默认使用电脑名称"; }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 7px;
+                                        FieldLabel { text: "账号"; }
+                                        AppInput {
+                                            text <=> root.username;
+                                            placeholder: "请输入账号";
+                                            accepted => { root.login(); }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 7px;
+                                        FieldLabel { text: "密码"; }
+                                        AppInput {
+                                            text <=> root.password;
+                                            password: true;
+                                            placeholder: "请输入密码";
+                                            accepted => { root.login(); }
+                                        }
+                                    }
+                                }
+
+                                if root.message != "": Rectangle {
+                                    height: 36px;
+                                    border-radius: 6px;
+                                    background: Theme.error-bg;
+                                    border-width: 1px;
+                                    border-color: Theme.error-border;
+                                    Text {
+                                        x: 11px;
+                                        width: parent.width - 22px;
+                                        height: 100%;
+                                        text: root.message;
+                                        color: Theme.error-text;
+                                        font-size: 14px;
+                                        vertical-alignment: center;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                AppButton {
+                                    text: root.busy ? "正在登录，请稍候…" : "登 录";
+                                    button-enabled: !root.busy;
+                                    height: 40px;
+                                    preferred-height: 40px;
+                                    horizontal-stretch: 1;
+                                    clicked => { root.login(); }
+                                }
+                                Text {
+                                    text: root.busy ? root.login-status : "账号由平台统一开通；如需账号或密码帮助，请联系管理员。";
+                                    color: root.busy ? Theme.primary : Theme.text-muted;
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                        Rectangle {
+                            height: 28px;
+                            Text {
+                                width: 100%;
+                                height: 100%;
+                                text: root.light-theme ? "切换到深色模式" : "切换到浅色模式";
+                                color: Theme.text-secondary;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            theme-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.set-theme(!root.light-theme); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------- 工作台 ----------------
+    if root.page == "work": Rectangle {
+        background: Theme.window;
+        HorizontalLayout {
+            spacing: 0;
+
+            Rectangle {
+                width: root.width < 1080px ? 184px : 204px;
+                background: Theme.sidebar;
+
+                VerticalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    padding-top: 18px;
+                    padding-bottom: 16px;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        height: 30px;
+                        spacing: 10px;
+                        alignment: start;
+                        Image { source: @image-url("assets/logo-mark.png"); width: 24px; height: 24px; image-fit: contain; }
+                        Text { text: "励联 LiLink"; color: Theme.title; font-size: 16px; font-weight: 700; vertical-alignment: center; }
+                    }
+                    Rectangle { height: 20px; }
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        FieldLabel { text: "工作台"; color: Theme.text-muted; }
+                    }
+                    Rectangle { height: 2px; }
+
+                    NavItem { text: "连接概览"; selected: root.section == "overview"; clicked => { root.section = "overview"; } }
+                    if root.role == "client": NavItem { text: "端口映射"; selected: root.section == "mappings"; clicked => { root.section = "mappings"; } }
+                    if root.role == "server": NavItem { text: "内网主机"; selected: root.section == "hosts"; clicked => { root.section = "hosts"; } }
+                    NavItem { text: "运行日志"; selected: root.section == "logs"; clicked => { root.section = "logs"; } }
+
+                    Rectangle { vertical-stretch: 1; }
+                    Rectangle { height: 1px; background: Theme.border; }
+                    Rectangle { height: 6px; }
+                    VerticalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 4px;
+                        Text { text: root.user-name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                        Text { text: root.tenant-name; color: Theme.text-muted; font-size: 12px; overflow: elide; }
+                    }
+                    Rectangle { height: 6px; }
+                    AppButton {
+                        text: "退出登录";
+                        primary: false;
+                        subtle: true;
+                        compact: true;
+                        horizontal-stretch: 1;
+                        clicked => { root.logout(); }
+                    }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.window;
+
+                VerticalLayout {
+                    spacing: 0;
+
+                    // 顶栏：与主体同色，只保留必要状态和连接操作。
+                    Rectangle {
+                        height: 52px;
+                        preferred-height: 52px;
+                        vertical-stretch: 0;
+                        background: Theme.window;
+
+                        Text {
+                            x: root.width < 1080px ? 20px : 24px;
+                            y: 0;
+                            width: parent.width - 300px;
+                            height: 100%;
+                            text: root.section == "overview" ? "连接概览" : root.section == "mappings" ? "端口映射" : root.section == "hosts" ? "内网主机" : "运行日志";
+                            color: Theme.title;
+                            font-size: 16px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+
+                        connect-button := AppButton {
+                            x: parent.width - (root.width < 1080px ? 20px : 24px) - 100px;
+                            y: 11px;
+                            width: 92px;
+                            height: 30px;
+                            preferred-height: 30px;
+                            text: root.running ? "断开连接" : "启动连接";
+                            primary: !root.running;
+                            danger: root.running;
+                            compact: true;
+                            clicked => { root.toggle-agent(); }
+                        }
+                        StatusPill {
+                            x: connect-button.x - 112px;
+                            y: 9px;
+                            height: 34px;
+                            preferred-height: 34px;
+                            running: root.running;
+                            connected: root.connected;
+                        }
+                        Rectangle {
+                            x: 0;
+                            y: parent.height - 1px;
+                            width: parent.width;
+                            height: 1px;
+                            background: Theme.border;
+                        }
+                    }
+
+                    if root.message != "": Rectangle {
+                        height: 34px;
+                        preferred-height: 34px;
+                        background: root.message-error ? Theme.error-bg : Theme.success-bg;
+                        Text {
+                            x: 24px;
+                            width: parent.width - 48px;
+                            height: 100%;
+                            text: root.message;
+                            color: root.message-error ? Theme.error-text : Theme.success;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    page-scroll := ScrollView {
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            width: page-scroll.visible-width;
+                            padding: root.width < 1080px ? 18px : 24px;
+                            spacing: 16px;
+                            alignment: start;
+
+                            // -------- 概览 --------
+                            if root.section == "overview": VerticalLayout {
+                                spacing: 16px;
+
+                                SectionCard {
+                                    HorizontalLayout {
+                                        spacing: 16px;
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            Text {
+                                                text: root.connected ? "连接已就绪" : root.running ? "正在建立连接" : "当前未连接";
+                                                color: Theme.text;
+                                                font-size: 16px;
+                                                font-weight: 600;
+                                            }
+                                            Text {
+                                                text: root.connected ? "数据通道已就绪，已保存的访问规则正在生效。" : root.running ? "正在连接服务器并恢复访问规则，请稍候。" : "启动连接后将自动恢复已保存的映射与主机设置。";
+                                                color: Theme.text-secondary;
+                                                font-size: 14px;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
+                                }
+
+                                if root.role == "server": SectionCard {
+                                    title: "已开放服务";
+                                    description: "本机当前可被其他设备访问的服务";
+                                    VerticalLayout {
+                                        spacing: 10px;
+                                        if root.declared-ports.length == 0: Text {
+                                            height: 32px;
+                                            text: root.running ? "正在自动探测本机开放的服务…" : "启动连接后，将自动显示本机开放的服务";
+                                            color: Theme.text-muted;
+                                            vertical-alignment: center;
+                                            wrap: word-wrap;
+                                        }
+                                        for port in root.declared-ports: Rectangle {
+                                            height: 32px;
+                                            background: Theme.table-row;
+                                            border-radius: 6px;
+                                            Text {
+                                                x: 12px;
+                                                width: parent.width - 24px;
+                                                height: 100%;
+                                                text: port;
+                                                color: Theme.text-secondary;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 84px;
+                                    background: Theme.surface;
+                                    border-radius: 10px;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    HorizontalLayout {
+                                        spacing: 0;
+                                        StatItem {
+                                            horizontal-stretch: 1;
+                                            label: "设备角色";
+                                            value: root.role == "client" ? "客户端" : "服务端";
+                                        }
+                                        Rectangle { width: 1px; background: Theme.border; }
+                                        StatItem {
+                                            horizontal-stretch: 1;
+                                            label: root.role == "client" ? "映射规则" : "允许主机";
+                                            value: root.role == "client" ? root.mappings.length : root.hosts.length - 1;
+                                        }
+                                        Rectangle { width: 1px; background: Theme.border; }
+                                        StatItem {
+                                            horizontal-stretch: 1;
+                                            label: "开机自启";
+                                            value: root.autostart ? "已开启" : "已关闭";
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 16px;
+
+                                    SectionCard {
+                                        horizontal-stretch: 1;
+                                        title: "设备信息";
+                                        description: "当前电脑在平台中的登记信息";
+                                        VerticalLayout {
+                                            spacing: 12px;
+                                            vertical-stretch: 0;
+                                            HorizontalLayout {
+                                                height: 24px;
+                                                preferred-height: 24px;
+                                                vertical-stretch: 0;
+                                                spacing: 12px;
+                                                Text { text: "设备名称"; color: Theme.text-muted; width: 72px; vertical-alignment: center; }
+                                                Text { text: root.device-name; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                            }
+                                            HorizontalLayout {
+                                                height: 24px;
+                                                spacing: 12px;
+                                                Text { text: "设备编号"; color: Theme.text-muted; width: 72px; vertical-alignment: center; }
+                                                Text { text: root.device-uid; color: Theme.text-secondary; vertical-alignment: center; overflow: elide; }
+                                            }
+                                            HorizontalLayout {
+                                                height: 24px;
+                                                spacing: 12px;
+                                                Text { text: "登录账号"; color: Theme.text-muted; width: 72px; vertical-alignment: center; }
+                                                Text { text: root.user-name; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                            }
+                                            HorizontalLayout {
+                                                height: 24px;
+                                                spacing: 12px;
+                                                Text { text: "所属企业"; color: Theme.text-muted; width: 72px; vertical-alignment: center; }
+                                                Text { text: root.tenant-name; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                            }
+                                        }
+                                    }
+
+                                    SectionCard {
+                                        width: root.width < 1080px ? 260px : 310px;
+                                        title: "使用设置";
+                                        description: "按使用习惯配置客户端";
+                                        VerticalLayout {
+                                            spacing: 14px;
+                                            HorizontalLayout {
+                                                height: 24px;
+                                                spacing: 12px;
+                                                Text { text: "开机自动启动"; color: Theme.text; vertical-alignment: center; }
+                                                Rectangle { horizontal-stretch: 1; }
+                                                Toggle {
+                                                    accessible-name: "开机自动启动";
+                                                    checked <=> root.autostart;
+                                                    toggled => { root.set-autostart(self.checked); }
+                                                }
+                                            }
+                                            Text { text: "登录系统后自动运行并恢复连接。"; color: Theme.text-muted; font-size: 14px; wrap: word-wrap; }
+                                            HorizontalLayout {
+                                                height: 24px;
+                                                spacing: 12px;
+                                                Text { text: "浅色外观"; color: Theme.text; vertical-alignment: center; }
+                                                Rectangle { horizontal-stretch: 1; }
+                                                Toggle {
+                                                    accessible-name: "浅色外观";
+                                                    checked <=> root.light-theme;
+                                                    toggled => { root.set-theme(self.checked); }
+                                                }
+                                            }
+                                            Text { text: "关闭或最小化后，仍在系统托盘后台运行。"; color: Theme.text-muted; font-size: 14px; wrap: word-wrap; }
+                                            Rectangle { height: 1px; background: Theme.border; }
+                                            HorizontalLayout {
+                                                height: 26px;
+                                                spacing: 8px;
+                                                Text { text: "当前版本"; color: Theme.text-muted; vertical-alignment: center; }
+                                                Rectangle { horizontal-stretch: 1; }
+                                                Text { text: "v" + root.app-version; color: Theme.text-secondary; vertical-alignment: center; }
+                                            }
+                                            AppButton {
+                                                text: root.updating ? "正在检查更新…" : "检查更新";
+                                                primary: false;
+                                                subtle: true;
+                                                compact: true;
+                                                horizontal-stretch: 1;
+                                                button-enabled: !root.updating;
+                                                clicked => { root.check-update(); }
+                                            }
+                                            AppButton {
+                                                text: root.role == "client" ? "打开本机访问页面" : "查看允许访问的主机";
+                                                primary: false;
+                                                subtle: true;
+                                                horizontal-stretch: 1;
+                                                clicked => { if root.role == "client" { root.open-page(); } else { root.section = "hosts"; } }
+                                            }
+                                            AppButton {
+                                                text: "查看运行日志";
+                                                primary: false;
+                                                subtle: true;
+                                                horizontal-stretch: 1;
+                                                clicked => { root.section = "logs"; }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // -------- 端口映射 --------
+                            if root.section == "mappings" && root.role == "client": SectionCard {
+                                VerticalLayout {
+                                    spacing: 16px;
+                                    HorizontalLayout {
+                                        spacing: 12px;
+                                        VerticalLayout {
+                                            spacing: 5px;
+                                            Text { text: "端口映射"; color: Theme.text; font-size: 15px; font-weight: 600; }
+                                            Text { text: "通过本机端口访问服务器内网中的目标服务"; color: Theme.text-muted; font-size: 14px; }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        AppButton { text: "打开本机页面"; primary: false; subtle: true; compact: true; clicked => { root.open-page(); } }
+                                    }
+
+                                    Rectangle {
+                                        height: 36px;
+                                        background: Theme.input;
+                                        border-radius: 6px;
+                                        HorizontalLayout {
+                                            padding-left: 14px;
+                                            padding-right: 14px;
+                                            spacing: 12px;
+                                            Text { text: "目标主机"; color: Theme.text-muted; font-size: 14px; horizontal-stretch: 1; vertical-alignment: center; }
+                                            Text { text: "远端端口"; color: Theme.text-muted; font-size: 14px; width: Metrics.remote-column; vertical-alignment: center; }
+                                            Text { text: "本机端口"; color: Theme.text-muted; font-size: 14px; width: Metrics.local-column; vertical-alignment: center; }
+                                            Rectangle {
+                                                width: Metrics.status-column;
+                                                height: 100%;
+                                                Text { width: 100%; height: 100%; text: "状态"; color: Theme.text-muted; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+                                            }
+                                            Rectangle {
+                                                width: Metrics.action-column;
+                                                height: 100%;
+                                                Text { width: 100%; height: 100%; text: "操作"; color: Theme.text-muted; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+                                            }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 8px;
+                                        for item[i] in root.mappings: Rectangle {
+                                            height: 44px;
+                                            background: Theme.table-row;
+                                            border-radius: 6px;
+                                            border-width: 1px;
+                                            border-color: Theme.border;
+                                            HorizontalLayout {
+                                                padding-left: 14px;
+                                                padding-right: 14px;
+                                                spacing: 12px;
+                                                Text { text: item.host == "" ? "服务器本机" : item.host; color: Theme.text; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                                                Text { text: item.remote; color: Theme.text-secondary; width: Metrics.remote-column; vertical-alignment: center; }
+                                                Text { text: item.local; color: Theme.text-secondary; width: Metrics.local-column; vertical-alignment: center; }
+                                                Rectangle {
+                                                    width: Metrics.status-column;
+                                                    height: 44px;
+                                                    StatusTag {
+                                                        x: (parent.width - self.width) / 2;
+                                                        y: (parent.height - self.height) / 2;
+                                                        text: item.applied ? "已生效" : "待生效";
+                                                        active: item.applied;
+                                                        warning: !item.applied;
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    width: Metrics.action-column;
+                                                    height: 44px;
+                                                    HorizontalLayout {
+                                                        x: 0;
+                                                        y: (parent.height - self.height) / 2;
+                                                        width: parent.width;
+                                                        height: 30px;
+                                                        spacing: 6px;
+                                                        alignment: center;
+                                                        AppButton {
+                                                            text: "访问";
+                                                            primary: false;
+                                                            subtle: true;
+                                                            compact: true;
+                                                            width: 48px;
+                                                            clicked => { root.open-mapping(i); }
+                                                        }
+                                                        AppButton {
+                                                            text: "编辑";
+                                                            primary: false;
+                                                            subtle: true;
+                                                            compact: true;
+                                                            width: 48px;
+                                                            button-enabled: !root.working;
+                                                            clicked => { root.edit-mapping(i); }
+                                                        }
+                                                        AppButton {
+                                                            text: "删除";
+                                                            danger: true;
+                                                            ghost-danger: true;
+                                                            primary: false;
+                                                            compact: true;
+                                                            width: 48px;
+                                                            button-enabled: !root.working;
+                                                            clicked => { root.remove-mapping(i); }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if root.mappings.length == 0: Rectangle {
+                                            height: 82px;
+                                            Text {
+                                                width: 100%;
+                                                height: 100%;
+                                                text: "暂无映射，请在下方添加";
+                                                color: Theme.text-muted;
+                                                font-size: 14px;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: Theme.border; }
+                                    HorizontalLayout {
+                                        spacing: 12px;
+                                        Text {
+                                            text: root.editing-map-index >= 0 ? "修改映射" : "添加映射";
+                                            color: Theme.text;
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        if root.editing-map-index >= 0: Text {
+                                            text: "取消修改";
+                                            color: Theme.text-muted;
+                                            font-size: 13px;
+                                            vertical-alignment: center;
+                                            TouchArea {
+                                                enabled: !root.working;
+                                                clicked => { root.cancel-edit-mapping(); }
+                                            }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 12px;
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 7px;
+                                            FieldLabel { text: "目标主机（可留空）"; }
+                                            AppInput { text <=> root.new-map-host; placeholder: "默认服务器本机"; }
+                                        }
+                                        VerticalLayout {
+                                            width: 104px;
+                                            spacing: 7px;
+                                            FieldLabel { text: "远端端口"; }
+                                            AppInput { text <=> root.new-map-remote; placeholder: "如 8080"; }
+                                        }
+                                        VerticalLayout {
+                                            width: 124px;
+                                            spacing: 7px;
+                                            FieldLabel { text: "本机端口"; }
+                                            AppInput { text <=> root.new-map-local; placeholder: "如 18080"; }
+                                        }
+                                        VerticalLayout {
+                                            width: 104px;
+                                            spacing: 7px;
+                                            FieldLabel { text: " "; }
+                                            AppButton {
+                                                text: root.editing-map-index >= 0 ? "保存修改" : "添加并保存";
+                                                horizontal-stretch: 1;
+                                                button-enabled: !root.working;
+                                                clicked => {
+                                                    if root.editing-map-index >= 0 {
+                                                        root.save-mapping(root.editing-map-index, root.new-map-host, root.new-map-remote, root.new-map-local);
+                                                    } else {
+                                                        root.add-mapping(root.new-map-host, root.new-map-remote, root.new-map-local);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // -------- 服务端主机 --------
+                            if root.section == "hosts" && root.role == "server": SectionCard {
+                                VerticalLayout {
+                                    spacing: 16px;
+                                    VerticalLayout {
+                                        spacing: 5px;
+                                        Text { text: "允许访问的内网主机"; color: Theme.text; font-size: 15px; font-weight: 600; }
+                                        Text { text: "默认仅允许本机；添加后，其他设备可访问这些主机上的服务。"; color: Theme.text-muted; font-size: 14px; }
+                                    }
+
+                                    Rectangle {
+                                        height: 36px;
+                                        background: Theme.input;
+                                        border-radius: 6px;
+                                        HorizontalLayout {
+                                            padding-left: 14px;
+                                            padding-right: 14px;
+                                            Text { text: "主机地址"; color: Theme.text-muted; font-size: 14px; horizontal-stretch: 1; vertical-alignment: center; }
+                                            Rectangle {
+                                                width: Metrics.action-column;
+                                                height: 100%;
+                                                Text { width: 100%; height: 100%; text: "操作"; color: Theme.text-muted; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+                                            }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 8px;
+                                        for host[i] in root.hosts: Rectangle {
+                                            height: 44px;
+                                            background: Theme.table-row;
+                                            border-radius: 6px;
+                                            border-width: 1px;
+                                            border-color: Theme.border;
+                                            HorizontalLayout {
+                                                padding-left: 14px;
+                                                padding-right: 14px;
+                                                Text { text: host; color: Theme.text; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                                                Rectangle {
+                                                    width: Metrics.action-column;
+                                                    height: 44px;
+                                                    if i == 0: StatusTag {
+                                                        x: (parent.width - self.width) / 2;
+                                                        y: (parent.height - self.height) / 2;
+                                                        width: 76px;
+                                                        text: "本机默认";
+                                                        active: true;
+                                                    }
+                                                    if i > 0: AppButton {
+                                                        x: (parent.width - self.width) / 2;
+                                                        y: (parent.height - self.height) / 2;
+                                                        text: "删除";
+                                                        danger: true;
+                                                        ghost-danger: true;
+                                                        primary: false;
+                                                        compact: true;
+                                                        width: 60px;
+                                                        clicked => { root.remove-host(i); }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: Theme.border; }
+                                    Text { text: "添加主机"; color: Theme.text; font-size: 14px; font-weight: 600; }
+                                    HorizontalLayout {
+                                        spacing: 12px;
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 7px;
+                                            FieldLabel { text: "主机地址"; }
+                                            AppInput {
+                                                text <=> root.new-host;
+                                                placeholder: "如 192.168.5.20 或 erp.local";
+                                                accepted => { root.add-host(root.new-host); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            width: 116px;
+                                            spacing: 7px;
+                                            FieldLabel { text: " "; }
+                                            AppButton {
+                                                text: "添加并保存";
+                                                horizontal-stretch: 1;
+                                                clicked => { root.add-host(root.new-host); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // -------- 日志 --------
+                            if root.section == "logs": SectionCard {
+                                VerticalLayout {
+                                    spacing: 16px;
+                                    HorizontalLayout {
+                                        spacing: 12px;
+                                        VerticalLayout {
+                                            spacing: 5px;
+                                            Text { text: "运行日志"; color: Theme.text; font-size: 15px; font-weight: 600; }
+                                            Text { text: "仅显示与连接和使用相关的信息"; color: Theme.text-muted; font-size: 14px; }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        AppButton {
+                                            text: "清空";
+                                            primary: false;
+                                            subtle: true;
+                                            compact: true;
+                                            button-enabled: root.log-text != "";
+                                            clicked => { root.clear-logs(); }
+                                        }
+                                        StatusPill { running: root.running; connected: root.connected; }
+                                    }
+                                    Rectangle {
+                                        height: 430px;
+                                        background: Theme.log-bg;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: Theme.border;
+                                        clip: true;
+
+                                        log-scroll := ScrollView {
+                                            x: 14px;
+                                            y: 12px;
+                                            width: parent.width - 28px;
+                                            height: parent.height - 24px;
+                                            vertical-scrollbar-policy: as-needed;
+                                            content-y <=> root.log-scroll-y;
+                                            changed content-height => { root.log-scroll-height = self.content-height; }
+                                            changed visible-height => { root.log-view-height = self.visible-height; }
+                                            TextInput {
+                                                x: 0;
+                                                y: 0;
+                                                width: max(log-scroll.visible-width, self.preferred-width);
+                                                height: max(log-scroll.visible-height, self.preferred-height);
+                                                text <=> root.log-text;
+                                                read-only: true;
+                                                color: Theme.log-text;
+                                                selection-background-color: #2856a8;
+                                                font-family: root.log-font-family;
+                                                font-size: 14px;
+                                                vertical-alignment: top;
+                                                wrap: no-wrap;
+                                                single-line: false;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------- 发现新版本 ----------------
+    if root.show-update-dialog: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        z: 20;
+        background: #8007111f;
+        TouchArea { }
+        Rectangle {
+            width: 460px;
+            height: self.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Theme.surface-raised;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            VerticalLayout {
+                padding: 26px;
+                spacing: 16px;
+                Text { text: "发现新版本"; color: Theme.title; font-size: 20px; font-weight: 700; }
+                Text { text: "新版本 v" + root.update-version + "，当前 v" + root.app-version; color: Theme.text; font-size: 14px; }
+                if root.update-notes != "": Text {
+                    text: root.update-notes;
+                    color: Theme.text-secondary;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+                Text { text: root.updating ? (root.update-progress >= 0 ? "正在下载升级包 " + root.update-progress + "%，完成后将自动重启，请稍候…" : "正在准备升级包，完成后将自动重启，请稍候…") : "升级期间连接会短暂中断，原有登录信息和访问规则会保留。"; color: Theme.text-muted; font-size: 14px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: end;
+                    AppButton {
+                        text: "稍后";
+                        primary: false;
+                        compact: true;
+                        button-enabled: !root.updating;
+                        clicked => { root.dismiss-update(); }
+                    }
+                    AppButton {
+                        text: root.updating ? "正在升级…" : "立即升级";
+                        primary: true;
+                        compact: true;
+                        button-enabled: !root.updating;
+                        clicked => { root.apply-update(); }
+                    }
+                }
+            }
+        }
+    }
+}

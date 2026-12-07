@@ -36,6 +36,10 @@ mobile/android/local.properties
 mobile/android/.kotlin/
 mobile/ios/Pods/
 
+# ===== Rust Slint 新版桌面客户端 =====
+gui-slint/target*/
+gui-slint/dist/
+
 # ===== 其他构建中间产物（gui-wails/build 为 wails 资源源文件，保留入库）=====
 agent-go/build/
 agent-go/*.aar
