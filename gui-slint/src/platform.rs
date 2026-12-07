@@ -214,8 +214,9 @@ pub fn start_show_wake_listener(on_show: impl Fn() + Send + 'static) {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
             let mut byte = [0u8; 1];
-            let _ = stream.read(&mut byte);
-            on_show();
+            if stream.read(&mut byte).unwrap_or(0) == 1 && byte[0] == 1 {
+                on_show();
+            }
         }
     });
 }
@@ -260,10 +261,14 @@ pub fn create_show_wake_event() -> Option<isize> {
 
 #[cfg(target_os = "macos")]
 pub fn signal_show_wake_event() -> bool {
+    use std::io::Write;
     use std::os::unix::net::UnixStream;
-    mac_socket_path()
-        .and_then(|path| Ok(UnixStream::connect(path)?))
-        .is_ok()
+    (|| -> std::io::Result<()> {
+        let mut stream = UnixStream::connect(mac_socket_path().map_err(std::io::Error::other)?)?;
+        stream.write_all(&[1])?;
+        Ok(())
+    })()
+    .is_ok()
 }
 
 #[cfg(all(not(windows), not(target_os = "macos")))]
@@ -420,7 +425,10 @@ fn existing_instance_responsive() -> bool {
 
 #[cfg(target_os = "macos")]
 fn existing_instance_responsive() -> bool {
-    signal_show_wake_event()
+    use std::os::unix::net::UnixStream;
+    mac_socket_path()
+        .map(|path| UnixStream::connect(path).is_ok())
+        .unwrap_or(false)
 }
 
 #[cfg(all(not(windows), not(target_os = "macos")))]
