@@ -39,13 +39,13 @@ for ARCH in x86_64 aarch64; do
   TARGET="$ARCH-apple-darwin"
   echo "[1/5] 构建客户端 $TARGET ..."
   rustup target add "$TARGET"
-  CARGO_TARGET_DIR="$PROJECT/target-mac-$ARCH" \
+  CARGO_TARGET_DIR="$PROJECT/target" \
     cargo build --release --bin lilink-slint --target "$TARGET"
 done
 
 lipo -create -output "$APP/Contents/MacOS/LiYouP2P" \
-  "$PROJECT/target-mac-x86_64/x86_64-apple-darwin/release/lilink-slint" \
-  "$PROJECT/target-mac-aarch64/aarch64-apple-darwin/release/lilink-slint"
+  "$PROJECT/target/x86_64-apple-darwin/release/lilink-slint" \
+  "$PROJECT/target/aarch64-apple-darwin/release/lilink-slint"
 chmod 755 "$APP/Contents/MacOS/LiYouP2P"
 
 echo "[2/5] 构建通用连接内核 ..."
@@ -83,7 +83,8 @@ rm -rf "$ICONSET"
 echo "[4/5] 校验并签名 ..."
 lipo -info "$APP/Contents/MacOS/LiYouP2P"
 lipo -info "$APP/Contents/MacOS/liyou-agent"
-for BIN in "$APP/Contents/MacOS/LiYouP2P" "$APP/Contents/MacOS/liyou-agent"; do
+# macOS 要求由内向外签名：先签连接内核，再签主程序，最后签整个应用。
+for BIN in "$APP/Contents/MacOS/liyou-agent" "$APP/Contents/MacOS/LiYouP2P"; do
   lipo "$BIN" -verify_arch x86_64 arm64
   codesign --force --sign - --timestamp=none "$BIN"
 done
