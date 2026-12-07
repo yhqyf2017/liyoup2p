@@ -74,8 +74,8 @@ jobs:
           test -f "$APP/Contents/Resources/AppIcon.icns"
           plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist" | grep -x "$VERSION"
           codesign --verify --deep --strict "$APP"
-          lipo -verify_arch x86_64 arm64 "$APP/Contents/MacOS/LiYouP2P"
-          lipo -verify_arch x86_64 arm64 "$APP/Contents/MacOS/liyou-agent"
+          lipo "$APP/Contents/MacOS/LiYouP2P" -verify_arch x86_64 arm64
+          lipo "$APP/Contents/MacOS/liyou-agent" -verify_arch x86_64 arm64
           shasum -a 256 "$PACKAGE"
 
       - name: 上传构建产物

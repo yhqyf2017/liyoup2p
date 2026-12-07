@@ -65,8 +65,8 @@ plutil -lint "$APP/Contents/Info.plist"
 
 ICONSET="$WORK/AppIcon.iconset"
 mkdir -p "$ICONSET"
-SOURCE="$PROJECT/ui/assets/logo-mark.png"
-# 源图为 1024×1024；生成 macOS 所需的全部标准尺寸。
+SOURCE="$ROOT/gui-wails/build/appicon.png"
+# 复用现有 512×512 原图，生成 macOS 所需的全部标准尺寸（含 1024 高清层）。
 sips -z 16 16     "$SOURCE" --out "$ICONSET/icon_16x16.png" >/dev/null
 sips -z 32 32     "$SOURCE" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
 sips -z 32 32     "$SOURCE" --out "$ICONSET/icon_32x32.png" >/dev/null
@@ -76,7 +76,7 @@ sips -z 256 256   "$SOURCE" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
 sips -z 256 256   "$SOURCE" --out "$ICONSET/icon_256x256.png" >/dev/null
 sips -z 512 512   "$SOURCE" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
 sips -z 512 512   "$SOURCE" --out "$ICONSET/icon_512x512.png" >/dev/null
-cp "$SOURCE" "$ICONSET/icon_512x512@2x.png"
+sips -z 1024 1024 "$SOURCE" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET"
 
@@ -84,7 +84,7 @@ echo "[4/5] 校验并签名 ..."
 lipo -info "$APP/Contents/MacOS/LiYouP2P"
 lipo -info "$APP/Contents/MacOS/liyou-agent"
 for BIN in "$APP/Contents/MacOS/LiYouP2P" "$APP/Contents/MacOS/liyou-agent"; do
-  lipo -verify_arch x86_64 arm64 "$BIN"
+  lipo "$BIN" -verify_arch x86_64 arm64
   codesign --force --sign - --timestamp=none "$BIN"
 done
 codesign --force --sign - --timestamp=none "$APP"
