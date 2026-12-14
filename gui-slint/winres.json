@@ -13,18 +13,18 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "1.1.16.0",
-          "product_version": "1.1.16.0"
+          "file_version": "1.1.24.0",
+          "product_version": "1.1.24.0"
         },
         "info": {
           "0804": {
             "CompanyName": "LiYou",
             "FileDescription": "励联 LiLink 安全连接客户端",
-            "FileVersion": "1.1.16",
+            "FileVersion": "1.1.24",
             "InternalName": "LiYouP2P",
             "OriginalFilename": "LiYouP2P.exe",
             "ProductName": "LiLink",
-            "ProductVersion": "1.1.16"
+            "ProductVersion": "1.1.24"
           }
         }
       }

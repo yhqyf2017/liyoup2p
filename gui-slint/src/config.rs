@@ -350,8 +350,8 @@ pub fn get_light_theme() -> bool {
     read_settings()
         .get("theme")
         .and_then(Value::as_str)
-        .map(|theme| theme == "light")
-        .unwrap_or(false)
+        .map(|theme| theme != "dark")
+        .unwrap_or(true)
 }
 
 pub fn save_theme(light: bool) -> Result<()> {

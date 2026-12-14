@@ -8,6 +8,7 @@ mod platform;
 mod rules;
 mod update;
 mod userlog;
+mod winframe;
 
 use agent::{AgentEvent, AgentRuntime};
 use anyhow::Result;
@@ -78,8 +79,9 @@ fn run() -> Result<()> {
     let check_update_boot = std::env::args().any(|arg| arg == "--check-update");
     let ui = AppWindow::new()?;
     ui.set_light_theme(config::get_light_theme());
-    enable_title_bar_theme(&ui, ui.get_light_theme());
     ui.set_release(config::release_mode());
+    ui.set_custom_caption(cfg!(windows));
+    ui.set_glass(winframe::supports_glass());
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     #[cfg(target_os = "macos")]
     {
@@ -237,15 +239,7 @@ fn run() -> Result<()> {
                         diag::log(format!("登录与设备登记成功 uid={}", out.device_uid));
                         let saved = config::get_saved_rules();
                         let mappings = if role == "client" {
-                            if saved.rules.is_empty() {
-                                vec![MapRule {
-                                    host: String::new(),
-                                    remote: 8080,
-                                    local: "18081".to_string(),
-                                }]
-                            } else {
-                                saved.rules
-                            }
+                            saved.rules
                         } else {
                             Vec::new()
                         };
@@ -295,7 +289,7 @@ fn run() -> Result<()> {
                                 set_work_fields(&ui, session);
                             }
                             ui.set_page("work".into());
-                            ui.set_section("overview".into());
+                            ui.set_section(if role == "server" { "hosts" } else { "mappings" }.into());
                             ui.set_login_status("".into());
                             ui.set_message("".into());
                             refresh_mappings(&ui, &state2, false);
@@ -394,7 +388,13 @@ fn run() -> Result<()> {
                         Ok(info) if info.has_update => {
                             append_log(&ui, &state3, format!("发现新版本 v{}", info.version));
                             ui.set_update_version(info.version.into());
+                            let note_items: Vec<SharedString> =
+                                update::note_lines(&info.notes)
+                                    .into_iter()
+                                    .map(SharedString::from)
+                                    .collect();
                             ui.set_update_notes(info.notes.into());
+                            ui.set_update_note_items(ModelRc::new(VecModel::from(note_items)));
                             ui.set_show_update_dialog(true);
                         }
                         Ok(info) => {
@@ -848,19 +848,15 @@ fn run() -> Result<()> {
         });
     }
 
-    // 打开本机页面：顶部按钮打开第一条映射，行内“访问”打开对应映射。
+    // 每条规则的“访问”只打开该规则对应的本机端口。
     {
         let weak = ui.as_weak();
         let state = state.clone();
-        let open_by_index = std::rc::Rc::new(move |index: Option<usize>| {
+        ui.on_open_mapping(move |index| {
             let Some(ui) = weak.upgrade() else { return };
             let local = {
                 let st = state.lock().unwrap();
-                let rule = match index {
-                    Some(index) => st.mappings.get(index),
-                    None => st.mappings.first(),
-                };
-                rule.map(|m| m.local.clone()).unwrap_or_default()
+                st.mappings.get(index.max(0) as usize).map(|m| m.local.clone()).unwrap_or_default()
             };
             let port = local.rsplit(':').next().unwrap_or("");
             let valid = port.parse::<u16>().map(|p| p > 0).unwrap_or(false);
@@ -874,11 +870,6 @@ fn run() -> Result<()> {
                 ui.set_message("无法打开系统浏览器，请检查默认浏览器设置".into());
             }
         });
-        ui.on_open_page({
-            let open = open_by_index.clone();
-            move || open(None)
-        });
-        ui.on_open_mapping(move |index| open_by_index(Some(index.max(0) as usize)));
     }
 
     // 服务端主机白名单。
@@ -1119,7 +1110,7 @@ fn run() -> Result<()> {
         ui.on_set_theme(move |light| {
             let Some(ui) = weak.upgrade() else { return };
             ui.set_light_theme(light);
-            enable_title_bar_theme(&ui, light);
+            apply_window_theme(&ui, light);
             if let Err(error) = config::save_theme(light) {
                 diag::log(format!("保存主题设置失败：{error:#}"));
             }
@@ -1281,31 +1272,16 @@ fn open_local_page(port: &str) -> std::io::Result<()> {
 fn show_main_window(ui: &AppWindow) {
     let _ = ui.show();
     #[cfg(windows)]
-    {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        use slint::winit_030::WinitWindowAccessor;
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            SetForegroundWindow, ShowWindow, SW_RESTORE,
-        };
-        ui.window().with_winit_window(|window| {
-            if let Ok(handle) = window.window_handle() {
-                if let RawWindowHandle::Win32(handle) = handle.as_raw() {
-                    let hwnd = handle.hwnd.get() as _;
-                    unsafe {
-                        ShowWindow(hwnd, SW_RESTORE);
-                        SetForegroundWindow(hwnd);
-                    }
-                }
-            }
-        });
-    }
+    winframe::reveal(ui);
 }
 
 #[cfg(windows)]
 fn install_window_behaviors(ui: &AppWindow, wake_event: isize) {
     use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
 
-    enable_title_bar_theme(ui, ui.get_light_theme());
+    fit_window_to_work_area(ui);
+    winframe::install(ui);
+    apply_window_theme(ui, ui.get_light_theme());
     {
         let weak = ui.as_weak();
         let timer = slint::Timer::default();
@@ -1314,7 +1290,7 @@ fn install_window_behaviors(ui: &AppWindow, wake_event: isize) {
             std::time::Duration::from_millis(120),
             move || {
                 if let Some(ui) = weak.upgrade() {
-                    enable_title_bar_theme(&ui, ui.get_light_theme());
+                    apply_window_theme(&ui, ui.get_light_theme());
                 }
             },
         );
@@ -1325,25 +1301,7 @@ fn install_window_behaviors(ui: &AppWindow, wake_event: isize) {
         match event {
             winit::event::WindowEvent::Focused(true) => {
                 if let Some(ui) = weak.upgrade() {
-                    enable_title_bar_theme(&ui, ui.get_light_theme());
-                }
-            }
-            winit::event::WindowEvent::Resized(_) => {
-                if let Some(ui) = weak.upgrade() {
-                    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-                    let minimized = ui.window().with_winit_window(|window| {
-                        let Ok(handle) = window.window_handle() else {
-                            return false;
-                        };
-                        let RawWindowHandle::Win32(handle) = handle.as_raw() else {
-                            return false;
-                        };
-                        let hwnd = handle.hwnd.get() as _;
-                        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsIconic(hwnd) != 0 }
-                    }) == Some(true);
-                    if minimized {
-                        let _ = ui.window().hide();
-                    }
+                    apply_window_theme(&ui, ui.get_light_theme());
                 }
             }
             _ => {}
@@ -1370,6 +1328,63 @@ fn install_window_behaviors(ui: &AppWindow, wake_event: isize) {
             });
         });
     }
+}
+
+#[cfg(windows)]
+fn fit_window_to_work_area(ui: &AppWindow) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use slint::winit_030::WinitWindowAccessor;
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
+    };
+
+    ui.window().with_winit_window(|window| {
+        let Ok(handle) = window.window_handle() else { return };
+        let RawWindowHandle::Win32(handle) = handle.as_raw() else { return };
+        let hwnd = handle.hwnd.get() as _;
+        unsafe {
+            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if monitor.is_null() || GetMonitorInfoW(monitor, &mut info) == 0 {
+                return;
+            }
+            let work = info.rcWork;
+            let mut rect: RECT = std::mem::zeroed();
+            if GetWindowRect(hwnd, &mut rect) == 0 {
+                return;
+            }
+            let width = rect.right - rect.left;
+            let height = rect.bottom - rect.top;
+            let work_width = work.right - work.left;
+            let work_height = work.bottom - work.top;
+            if width <= 0 || height <= 0 || work_width <= 0 || work_height <= 0 {
+                return;
+            }
+
+            // 保留系统边框和任务栏空间；只缩小超出工作区的窗口，不放大用户窗口。
+            let target_width = width.min((work_width - 16).max(640));
+            let target_height = height.min((work_height - 16).max(360));
+            if target_width == width && target_height == height {
+                return;
+            }
+            let x = work.left + ((work_width - target_width) / 2).max(0);
+            let y = work.top + ((work_height - target_height) / 2).max(0);
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                x,
+                y,
+                target_width,
+                target_height,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+    });
 }
 
 #[cfg(windows)]
@@ -1421,12 +1436,12 @@ fn start_hang_watchdog(ui: &AppWindow) {
 fn install_window_behaviors(_ui: &AppWindow, _wake_event: isize) {}
 
 #[cfg(windows)]
-fn enable_title_bar_theme(ui: &AppWindow, light: bool) {
+fn apply_window_theme(ui: &AppWindow, light: bool) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use slint::winit_030::WinitWindowAccessor;
-    use windows_sys::Win32::Foundation::{BOOL, COLORREF, HWND};
+    use windows_sys::Win32::Foundation::{BOOL, HWND};
     use windows_sys::Win32::Graphics::Dwm::{
-        DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+        DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE,
     };
 
     ui.window().with_winit_window(|window| {
@@ -1435,11 +1450,7 @@ fn enable_title_bar_theme(ui: &AppWindow, light: bool) {
                 return;
             };
             let hwnd = handle.hwnd.get() as HWND;
-            clear_title_bar_icon(hwnd);
             let dark: BOOL = if light { 0 } else { 1 };
-            // COLORREF 为 0x00BBGGRR，与 Theme.window / Theme.title 保持一致。
-            let caption: COLORREF = if light { 0x00FBF7F4 } else { 0x0022140B };
-            let text: COLORREF = if light { 0x00382414 } else { 0x00FBF4EE };
             unsafe {
                 DwmSetWindowAttribute(
                     hwnd,
@@ -1447,65 +1458,34 @@ fn enable_title_bar_theme(ui: &AppWindow, light: bool) {
                     &dark as *const _ as *const _,
                     std::mem::size_of::<BOOL>() as u32,
                 );
-                DwmSetWindowAttribute(
-                    hwnd,
-                    DWMWA_CAPTION_COLOR as u32,
-                    &caption as *const _ as *const _,
-                    std::mem::size_of::<COLORREF>() as u32,
-                );
-                DwmSetWindowAttribute(
-                    hwnd,
-                    DWMWA_TEXT_COLOR as u32,
-                    &text as *const _ as *const _,
-                    std::mem::size_of::<COLORREF>() as u32,
-                );
             }
         }
     });
+    // 毛玻璃不可用时（旧系统或关闭了透明效果）退回实色。
+    let glass = winframe::enable_glass(ui);
+    if ui.get_glass() != glass {
+        ui.set_glass(glass);
+    }
 }
 
+#[cfg(not(windows))]
+fn apply_window_theme(_ui: &AppWindow, _light: bool) {}
+
 #[cfg(windows)]
-fn clear_title_bar_icon(hwnd: windows_sys::Win32::Foundation::HWND) {
-    use std::ffi::c_void;
-    use std::sync::atomic::{AtomicPtr, Ordering};
+fn set_taskbar_icon(hwnd: windows_sys::Win32::Foundation::HWND) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateIcon, LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTSIZE,
-        LR_SHARED, WM_SETICON,
+        LoadImageW, SendMessageW, ICON_BIG, IMAGE_ICON, LR_DEFAULTSIZE, LR_SHARED, WM_SETICON,
     };
-    static TRANSPARENT_ICON: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
     unsafe {
-        // 任务栏和 Alt+Tab 继续使用 exe 中的应用图标。
+        // 任务栏和 Alt+Tab 使用 exe 中的应用图标。
         let module = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
         let large = LoadImageW(module, 1u16 as *const u16, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
         if !large.is_null() {
             SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, large as isize);
         }
-
-        // 标题栏小图标直接传 0 会让 Windows 补默认图标；全透明掩码才能隐藏。
-        let mut icon = TRANSPARENT_ICON.load(Ordering::Relaxed);
-        if icon.is_null() {
-            let and_mask = [0xFFu8; 32]; // 16×16、每行 2 字节，全部遮罩
-            let xor_mask = [0x00u8; 32];
-            icon = CreateIcon(
-                std::ptr::null_mut(),
-                16,
-                16,
-                1,
-                1,
-                and_mask.as_ptr(),
-                xor_mask.as_ptr(),
-            );
-            TRANSPARENT_ICON.store(icon, Ordering::Relaxed);
-        }
-        if !icon.is_null() {
-            SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, icon as isize);
-        }
     }
 }
-
-#[cfg(not(windows))]
-fn enable_title_bar_theme(_ui: &AppWindow, _light: bool) {}
 
 fn user_message(error: &anyhow::Error) -> SharedString {
     crate::userlog::user_err(&error.to_string()).into()
@@ -1540,6 +1520,7 @@ fn apply_session(ui: &AppWindow, state: &Arc<Mutex<AppState>>, session: SessionS
     let hosts = session.hosts.clone();
     set_work_fields(ui, &session);
     ui.set_page("work".into());
+    ui.set_section(if session.device_role == "server" { "hosts" } else { "mappings" }.into());
     {
         let mut st = state.lock().unwrap();
         st.session = Some(session);

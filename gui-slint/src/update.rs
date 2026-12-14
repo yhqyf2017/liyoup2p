@@ -41,6 +41,67 @@ const MSG_PREPARE: &str = "升级准备失败，请检查磁盘空间和目录�
 const MSG_ROLLBACK_OK: &str = "升级未完成，已恢复为原版本";
 const MSG_ROLLBACK_FAILED: &str = "升级未完成，当前程序可能需要修复，请重新安装后重试";
 
+/// 更新说明按条展示：优先换行，其次兼容分号分隔的旧文案；
+/// 去掉后台可能已填写的序号、圆点或短横线，避免界面重复编号。
+pub fn note_lines(notes: &str) -> Vec<String> {
+    let mut items = Vec::new();
+    for raw_line in notes.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        // 后台单行文案常用中文分号列出多条；正文里的逗号和句号不拆。
+        let parts: Vec<&str> = if !line.contains('\n') && line.contains('；') {
+            line.split('；').collect()
+        } else {
+            vec![line]
+        };
+        for part in parts {
+            let mut text = part.trim();
+            if text.is_empty() {
+                continue;
+            }
+            // 仅剥离开头的列表标记，如“1.”“1、”“(1)”“·”“-”。
+            text = text.trim_start_matches(['·', '•', '●', '-', '*', ' ']);
+            if let Some(rest) = text.strip_prefix('(') {
+                if let Some(end) = rest.find(')') {
+                    if !rest[..end].is_empty()
+                        && rest[..end].chars().all(|c| c.is_ascii_digit())
+                    {
+                        text = rest[end + 1..].trim_start();
+                    }
+                }
+            } else if let Some(rest) = text.strip_prefix('（') {
+                if let Some(end) = rest.find('）') {
+                    if !rest[..end].is_empty()
+                        && rest[..end].chars().all(|c| c.is_ascii_digit())
+                    {
+                        text = rest[end + '）'.len_utf8()..].trim_start();
+                    }
+                }
+            }
+            let digit_end = text.find(|c: char| !c.is_ascii_digit()).unwrap_or(text.len());
+            if digit_end > 0 && digit_end <= 3 {
+                let rest = text[digit_end..].trim_start();
+                for mark in ['.', '、', '．', ')'] {
+                    if let Some(after) = rest.strip_prefix(mark) {
+                        text = after.trim_start();
+                        break;
+                    }
+                }
+            }
+            if !text.is_empty() {
+                items.push(text.to_string());
+            }
+        }
+    }
+    if items.is_empty() {
+        vec!["修复已知问题，提升使用稳定性。".to_string()]
+    } else {
+        items
+    }
+}
+
 /// 返回给界面的更新信息。URL 与摘要不进入该结构，避免意外显示到 UI。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateInfo {
@@ -1299,6 +1360,20 @@ mod tests {
         let result = extract_zip_with_limit(&zip_path, &stage, 1024);
         assert!(result.is_err());
         let _ = remove_existing_path(&root);
+    }
+
+    #[test]
+    fn splits_and_cleans_update_note_lines() {
+        assert_eq!(
+            note_lines("1. 修复安装问题\n2、优化托盘恢复\n· 界面细节"),
+            vec!["修复安装问题", "优化托盘恢复", "界面细节"]
+        );
+        assert_eq!(
+            note_lines("（1）第一条；(2) 第二条；第三条"),
+            vec!["第一条", "第二条", "第三条"]
+        );
+        assert_eq!(note_lines("  \n"), vec!["修复已知问题，提升使用稳定性。"]);
+        assert_eq!(note_lines("保留逗号，不拆句。"), vec!["保留逗号，不拆句。"]);
     }
 
     #[test]

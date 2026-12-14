@@ -1,4 +1,4 @@
-﻿# 励联 LiLink 新版 Windows 桌面客户端一键构建（Rust + Slint）
+# 励联 LiLink 新版 Windows 桌面客户端一键构建（Rust + Slint）
 # 产出：
 #   gui-slint\dist\LiLink-pc-<ver>.zip（PC 自动更新包）
 #   gui-slint\dist\package\LiYouP2P.exe + liyou-agent.exe（安装器输入）
@@ -58,7 +58,8 @@ try {
     # GNU 工具链的 self-contained 目录包含 dlltool；部分环境不会自动加入 PATH。
     $rustLibBin = Join-Path $env:USERPROFILE '.rustup\toolchains\stable-x86_64-pc-windows-gnu\lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained'
     if (Test-Path (Join-Path $rustLibBin 'dlltool.exe')) {
-        $env:PATH = "$rustLibBin;$env:PATH"
+        # 放在末尾：优先使用完整 MinGW 的 gcc/as，避免 Rust 自带的精简链接器找不到 crt2.o。
+        $env:PATH = "$env:PATH;$rustLibBin"
     }
     if (-not (Get-Command as.exe -ErrorAction SilentlyContinue)) {
         Write-Warning '未找到 GNU 汇编器 as.exe。若编译 Windows 系统依赖失败，请安装完整 MinGW-w64，并将其 bin 目录加入 PATH；已有编译缓存时可继续。'
